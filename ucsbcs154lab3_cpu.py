@@ -4,7 +4,7 @@ import pyrtl
 # Copyright (c) 2023 Regents of the University of California
 # Distribution Prohibited
 # Initialize your memblocks here:
-i_mem = pyrtl.MemBlock(bitwidth=32, addrwidth=32, name='i_mem')
+i_mem = pyrtl.MemBlock(bitwidth=32, addrwidth=32, name='i_mem', asynchronous=True)
 d_mem = pyrtl.MemBlock(bitwidth=32, addrwidth=32, name='d_mem', asynchronous=True)
 rf = pyrtl.MemBlock(bitwidth=32, addrwidth=32, name='rf', asynchronous=True)
 # When working on large designs, such as this CPU implementation, it is
@@ -14,10 +14,11 @@ rf = pyrtl.MemBlock(bitwidth=32, addrwidth=32, name='rf', asynchronous=True)
 # parts of this logic in prior labs, like the decoder and alu.
 ## DECODER
 # decode the instruction
+#fetch
 pc = pyrtl.Register(bitwidth=32, name='pc')
 
 instruction = i_mem[pc]
-
+#decode
 op   = instruction[26:32]
 rs   = instruction[21:26]
 rt   = instruction[16:21]
@@ -30,9 +31,9 @@ imm  = instruction[0:16]
 
 
 control_signals = pyrtl.WireVector(bitwidth=10, name='control_signals')
-
+#match op with control signals
 with pyrtl.conditional_assignment:
-    with op == 0x00:   # R-type
+    with op == 0x00:   # rtype
         with func == 0x20:
             control_signals |= 0x280   # ADD
         with func == 0x24:
@@ -64,13 +65,13 @@ with pyrtl.conditional_assignment:
         control_signals |= 0x000
 
 # unpack control signals
-alu_op     = control_signals[0:3]
+alu_op     = control_signals[0:3] #lsb
 mem_to_reg = control_signals[3]
 mem_write  = control_signals[4]
 alu_src    = control_signals[5:7]
 regwrite   = control_signals[7]
 branch     = control_signals[8]
-reg_dst    = control_signals[9]
+reg_dst    = control_signals[9] #msb
 # add, and, addi, lui, ori, slt, lw, sw, beq
 ## WRITE REGISTER mux
 # create the mux to choose among rd and rt for the write register
@@ -83,8 +84,8 @@ rt_val = rf[rt]
 ## ALU INPUTS
 # define the ALU inputs after reading values of rs and rt registers from
 # the register file
-sign_ext_imm = imm.sign_extended(32)
-zero_ext_imm = imm.zero_extended(32)
+sign_ext_imm = imm.sign_extended(32)# for ADDI, LW, SW, BEQ 01
+zero_ext_imm = imm.zero_extended(32)## for ORI, ANDI 10
 
 alu_a = rs_val
 
@@ -106,13 +107,13 @@ with pyrtl.conditional_assignment:
 # lab document
 alu_result = pyrtl.WireVector(bitwidth=32, name='alu_result')
 
-# signed SLT helper bit
+# SLT logic
 a_neg = alu_a[31]
 b_neg = alu_b[31]
 slt_bit = pyrtl.select(
     a_neg ^ b_neg,
-    truecase=a_neg,          # negative < positive
-    falsecase=(alu_a < alu_b)
+    truecase=a_neg,          # negative  less than positive
+    falsecase=(alu_a < alu_b) #compare
 )
 
 with pyrtl.conditional_assignment:
